@@ -19,7 +19,7 @@ jobs:
     name: Website deployment
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment-retry.outputs.page_url || steps.deployment-last-retry.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: pnpm/action-setup@v5
@@ -45,6 +45,27 @@ jobs:
         with:
           path: './dist'
 
+      # The artifact can take a while to be listed after upload: https://github.com/actions/deploy-pages/issues/451
       - name: Deploy to GitHub Pages
         id: deployment
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Wait before retrying deploy
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 15
+
+      - name: Deploy to GitHub Pages (retry)
+        id: deployment-retry
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+
+      - name: Wait before last deploy retry
+        if: steps.deployment-retry.outcome == 'failure'
+        run: sleep 60
+
+      - name: Deploy to GitHub Pages (last retry)
+        id: deployment-last-retry
+        if: steps.deployment-retry.outcome == 'failure'
         uses: actions/deploy-pages@v5
